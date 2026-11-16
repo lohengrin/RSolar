@@ -15,6 +15,13 @@ A lightweight, modern replacement for Logitech's discontinued **Solar App**, for
 - Small footprint: the resident tray process uses ~14 MB; the popup window is a separate process that only
   exists while it is open
 
+## Install (Windows)
+
+Download `rsolar-<version>-windows-x64.msi` from the releases page. It installs per user (no admin rights), adds a
+Start Menu shortcut, and offers *Start RSolar automatically at login* (selected by default). Silent install without
+autostart: `msiexec /i rsolar-<version>-windows-x64.msi /qn REMOVE=Autostart`. A portable `.zip` is also published.
+The installers are not code-signed, so Windows SmartScreen may warn on first run.
+
 ## Usage
 
 ```bash
