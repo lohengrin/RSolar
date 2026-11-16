@@ -6,17 +6,28 @@ use std::io::BufRead;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
+use chrono::{DateTime, Local, TimeZone, Timelike};
+
 use eframe::egui::{
-    self, Align2, Color32, FontId, Pos2, Rect, Rounding, Sense, Shape, Stroke, Vec2,
+    self, Align2, Color32, FontId, Pos2, Rect, RichText, Rounding, Sense, Shape, Stroke, Vec2,
 };
 use rsolar_core::history::{now_secs, read_samples, Sample};
-use rsolar_core::{gauge_position, BatteryStatus, GAUGE_MAX_LUX};
+use rsolar_core::{gauge_position, BatteryStatus, GAUGE_TICKS};
 
 use crate::i18n::tr;
 use crate::paths;
 
-const OFFSCREEN: Pos2 = Pos2::new(-10_000.0, -10_000.0);
-const WINDOW_SIZE: Vec2 = Vec2::new(320.0, 620.0);
+const MARGIN: f32 = 16.0;
+const GAUGE_H: f32 = 258.0;
+const TABS_H: f32 = 38.0;
+const PANEL_H: f32 = 170.0;
+const GAP: f32 = 10.0;
+/// Client size that fits the content exactly (no empty space at the bottom).
+const WINDOW_SIZE: Vec2 = Vec2::new(
+    320.0,
+    MARGIN + GAUGE_H + GAP + TABS_H + GAP + PANEL_H + MARGIN,
+);
+const GRID: Color32 = Color32::from_rgba_premultiplied(16, 16, 16, 16);
 const HISTORY_RELOAD: Duration = Duration::from_secs(30);
 
 const BG: Color32 = Color32::from_rgb(24, 26, 30);
@@ -44,6 +55,7 @@ struct UiApp {
     last_load: Instant,
     tab: Tab,
     positioned: bool,
+    frames: u32,
 }
 
 fn parse(line: &str) -> Option<Msg> {
@@ -67,10 +79,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             .with_inner_size(WINDOW_SIZE)
             .with_resizable(false)
             .with_maximize_button(false)
+            .with_minimize_button(false)
             .with_always_on_top()
+            .with_icon(crate::icon::window_icon())
             .with_taskbar(false)
-            // Moved to the screen corner on the first frame, once the monitor size is known.
-            .with_position(OFFSCREEN),
+            // Shown in the screen corner once the monitor size is known (first frames).
+            .with_visible(false),
         ..Default::default()
     };
     eframe::run_native(
@@ -98,6 +112,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 last_load: Instant::now(),
                 tab: Tab::Battery,
                 positioned: false,
+                frames: 0,
             }))
         }),
     )
@@ -121,12 +136,20 @@ impl eframe::App for UiApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if !self.positioned {
-            if let Some(m) = ctx.input(|i| i.viewport().monitor_size) {
+            self.frames += 1;
+            let monitor = ctx.input(|i| i.viewport().monitor_size);
+            if let Some(m) = monitor {
                 // Bottom-right corner, above the taskbar.
                 let pos = Pos2::new(m.x - WINDOW_SIZE.x - 16.0, m.y - WINDOW_SIZE.y - 72.0);
                 ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
+            }
+            // Fall back to the default position if the monitor size never shows up.
+            if monitor.is_some() || self.frames >= 5 {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                 self.positioned = true;
+            } else {
+                ctx.request_repaint();
             }
         }
         if self.last_load.elapsed() >= HISTORY_RELOAD {
@@ -135,16 +158,17 @@ impl eframe::App for UiApp {
         }
         ctx.request_repaint_after(HISTORY_RELOAD);
 
+        // Glide the needle to the new reading instead of jumping.
+        let target = self.lux.map_or(0.0, gauge_position);
+        let needle = ctx.animate_value_with_time(egui::Id::new("needle"), target, 0.6);
+
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(BG).inner_margin(16.0))
+            .frame(egui::Frame::none().fill(BG).inner_margin(MARGIN))
             .show(ctx, |ui| {
-                gauge(ui, self.lux);
-                ui.add_space(14.0);
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.tab, Tab::Battery, tr().tab_battery);
-                    ui.selectable_value(&mut self.tab, Tab::History, tr().tab_history);
-                });
-                ui.add_space(8.0);
+                gauge(ui, self.lux, needle);
+                ui.add_space(GAP);
+                tabs(ui, &mut self.tab);
+                ui.add_space(GAP);
                 match self.tab {
                     Tab::Battery => battery(ui, self.charge),
                     Tab::History => history_chart(ui, &self.samples),
@@ -183,10 +207,11 @@ fn ramp(t: f32) -> Color32 {
     }
 }
 
-fn gauge(ui: &mut egui::Ui, lux: Option<u16>) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 270.0), Sense::hover());
+fn gauge(ui: &mut egui::Ui, lux: Option<u16>, needle: f32) {
+    let (rect, _) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), GAUGE_H), Sense::hover());
     let p = ui.painter();
-    let c = Pos2::new(rect.center().x, rect.top() + 130.0);
+    let c = Pos2::new(rect.center().x, rect.top() + GAUGE_H / 2.0);
     let r = 110.0;
     let (a0, sweep) = (135f32.to_radians(), 270f32.to_radians());
 
@@ -204,33 +229,50 @@ fn gauge(ui: &mut egui::Ui, lux: Option<u16>) {
         ));
     }
 
-    // Ticks and labels (square-root scale, like the original dial).
-    for v in [0.0_f32, 25.0, 50.0, 100.0, 250.0, GAUGE_MAX_LUX] {
-        let t = gauge_position(v as u16);
-        let a = a0 + sweep * t;
-        let dir = Vec2::angled(a);
+    // Ticks and labels: majors are evenly spaced, minors subdivide each interval.
+    let majors = GAUGE_TICKS.len() - 1;
+    for seg in 0..majors {
+        for k in 0..5 {
+            let t = (seg as f32 + k as f32 / 5.0) / majors as f32;
+            let dir = Vec2::angled(a0 + sweep * t);
+            let (len, width) = if k == 0 {
+                (11.0, 2.0_f32)
+            } else {
+                (6.0, 1.0_f32)
+            };
+            p.line_segment(
+                [c + (r - 4.0 - len) * dir, c + (r - 4.0) * dir],
+                Stroke::new(width, MUTED),
+            );
+        }
+    }
+    // Tick mark for the last label (the loop above stops one short).
+    {
+        let dir = Vec2::angled(a0 + sweep);
         p.line_segment(
-            [c + (r - 14.0) * dir, c + (r - 4.0) * dir],
+            [c + (r - 15.0) * dir, c + (r - 4.0) * dir],
             Stroke::new(2.0_f32, MUTED),
         );
+    }
+    for (i, v) in GAUGE_TICKS.iter().enumerate() {
+        let dir = Vec2::angled(a0 + sweep * (i as f32 / majors as f32));
         p.text(
             c + (r - 30.0) * dir,
             Align2::CENTER_CENTER,
-            format!("{v}"),
+            v.to_string(),
             FontId::proportional(13.0),
             MUTED,
         );
     }
 
     // Needle.
-    let t = lux.map_or(0.0, gauge_position);
-    let dir = Vec2::angled(a0 + sweep * t);
+    let dir = Vec2::angled(a0 + sweep * needle);
     p.line_segment([c, c + (r - 22.0) * dir], Stroke::new(3.5_f32, ACCENT));
     p.circle_filled(c, 9.0, Color32::from_gray(200));
     p.circle_filled(c, 4.0, PANEL);
 
     // Digital readout.
-    let ro = Rect::from_center_size(c + Vec2::new(0.0, r * 0.62), Vec2::new(96.0, 34.0));
+    let ro = Rect::from_center_size(c + Vec2::new(0.0, r * 0.62), Vec2::new(80.0, 34.0));
     p.rect_filled(ro, Rounding::same(6.0), Color32::from_rgb(14, 15, 18));
     p.text(
         ro.center(),
@@ -249,7 +291,8 @@ fn gauge(ui: &mut egui::Ui, lux: Option<u16>) {
 }
 
 fn battery(ui: &mut egui::Ui, charge: Option<u8>) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 150.0), Sense::hover());
+    let (rect, _) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), PANEL_H), Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, Rounding::same(12.0), PANEL);
 
@@ -296,11 +339,38 @@ fn battery(ui: &mut egui::Ui, charge: Option<u8>) {
     );
 }
 
+/// Tick spacing candidates (seconds) for the time axis.
+const TIME_STEPS: [u64; 8] = [
+    3600,
+    2 * 3600,
+    3 * 3600,
+    6 * 3600,
+    12 * 3600,
+    24 * 3600,
+    2 * 24 * 3600,
+    7 * 24 * 3600,
+];
+
+fn local(t: u64) -> Option<DateTime<Local>> {
+    Local.timestamp_opt(i64::try_from(t).ok()?, 0).single()
+}
+
+fn time_label(t: u64, step: u64) -> String {
+    let Some(d) = local(t) else {
+        return String::new();
+    };
+    if step >= 24 * 3600 || (d.hour() == 0 && d.minute() == 0) {
+        d.format(tr().date_format).to_string()
+    } else {
+        d.format("%H:%M").to_string()
+    }
+}
+
 fn history_chart(ui: &mut egui::Ui, samples: &[Sample]) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 150.0), Sense::hover());
+    let (rect, _) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), PANEL_H), Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, Rounding::same(12.0), PANEL);
-    let plot = rect.shrink2(Vec2::new(14.0, 18.0));
 
     if samples.len() < 2 {
         p.text(
@@ -312,33 +382,137 @@ fn history_chart(ui: &mut egui::Ui, samples: &[Sample]) {
         );
         return;
     }
-    let now = now_secs();
-    let span = (7 * 24 * 3600) as f32;
-    let x = |t: u64| plot.right() - plot.width() * (now.saturating_sub(t) as f32 / span).min(1.0);
+
+    // Time runs left (oldest) to right (now) over the last 7 days.
+    let plot = Rect::from_min_max(
+        rect.min + Vec2::new(36.0, 30.0),
+        rect.max - Vec2::new(40.0, 26.0),
+    );
+    let end = now_secs();
+    let start = end.saturating_sub(7 * 24 * 3600);
+    let span = (end - start) as f32;
+    let x = |t: u64| plot.left() + plot.width() * (t.saturating_sub(start) as f32 / span);
+    let y = |f: f32| plot.bottom() - plot.height() * f;
+
+    let label = FontId::proportional(10.0);
+    let title = FontId::proportional(11.0);
+
+    // Horizontal grid. Both Y axes share the same lines: 0..100 % on the left
+    // and the dial's lux ticks on the right (same spacing as the gauge).
+    let rows = GAUGE_TICKS.len() - 1;
+    for (i, lux) in GAUGE_TICKS.iter().enumerate() {
+        let f = i as f32 / rows as f32;
+        p.line_segment(
+            [Pos2::new(plot.left(), y(f)), Pos2::new(plot.right(), y(f))],
+            Stroke::new(1.0_f32, GRID),
+        );
+        p.text(
+            Pos2::new(plot.left() - 6.0, y(f)),
+            Align2::RIGHT_CENTER,
+            format!("{}", (f * 100.0).round()),
+            label.clone(),
+            ACCENT,
+        );
+        p.text(
+            Pos2::new(plot.right() + 6.0, y(f)),
+            Align2::LEFT_CENTER,
+            lux.to_string(),
+            label.clone(),
+            MUTED,
+        );
+    }
+
+    // Vertical grid on round local times.
+    let offset = local(start).map_or(0, |d| i64::from(d.offset().local_minus_utc()));
+    let step = TIME_STEPS
+        .iter()
+        .copied()
+        .find(|s| (end - start) / s <= 7)
+        .unwrap_or(TIME_STEPS[TIME_STEPS.len() - 1]);
+    let step_i = step as i64;
+    let mut t = ((start as i64 + offset + step_i - 1) / step_i) * step_i - offset;
+    while t <= end as i64 {
+        let tt = t as u64;
+        if tt >= start {
+            p.line_segment(
+                [
+                    Pos2::new(x(tt), plot.top()),
+                    Pos2::new(x(tt), plot.bottom()),
+                ],
+                Stroke::new(1.0_f32, GRID),
+            );
+            p.text(
+                Pos2::new(x(tt), plot.bottom() + 5.0),
+                Align2::CENTER_TOP,
+                time_label(tt, step),
+                label.clone(),
+                MUTED,
+            );
+        }
+        t += step_i;
+    }
+
+    // Axis frame and titles.
+    p.rect_stroke(
+        plot,
+        Rounding::ZERO,
+        Stroke::new(1.0_f32, Color32::from_white_alpha(40)),
+    );
+    p.text(
+        Pos2::new(plot.left(), rect.top() + 14.0),
+        Align2::LEFT_CENTER,
+        tr().history_charge,
+        title.clone(),
+        ACCENT,
+    );
+    p.text(
+        Pos2::new(plot.right(), rect.top() + 14.0),
+        Align2::RIGHT_CENTER,
+        tr().history_light,
+        title,
+        MUTED,
+    );
+
+    // Data.
+    let clip = p.with_clip_rect(plot.expand(1.0));
     let pts = |f: &dyn Fn(&Sample) -> Option<f32>| -> Vec<Pos2> {
         samples
             .iter()
-            .filter_map(|s| {
-                Some(Pos2::new(
-                    x(s.unix_secs),
-                    plot.bottom() - plot.height() * f(s)?,
-                ))
-            })
+            .filter(|s| s.unix_secs >= start)
+            .filter_map(|s| Some(Pos2::new(x(s.unix_secs), y(f(s)?))))
             .collect()
     };
-    p.add(Shape::line(
+    clip.add(Shape::line(
         pts(&|s| s.lux.map(gauge_position)),
         Stroke::new(1.5_f32, MUTED),
     ));
-    p.add(Shape::line(
+    clip.add(Shape::line(
         pts(&|s| Some(f32::from(s.charge) / 100.0)),
         Stroke::new(2.5_f32, ACCENT),
     ));
-    p.text(
-        rect.left_top() + Vec2::new(14.0, 8.0),
-        Align2::LEFT_CENTER,
-        tr().history_legend,
-        FontId::proportional(11.0),
-        MUTED,
-    );
+}
+
+fn tabs(ui: &mut egui::Ui, tab: &mut Tab) {
+    let (w, h, gap) = (136.0, TABS_H, 10.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        ui.add_space(((ui.available_width() - 2.0 * w - gap) / 2.0).max(0.0));
+        for (t, text) in [
+            (Tab::Battery, tr().tab_battery),
+            (Tab::History, tr().tab_history),
+        ] {
+            let selected = *tab == t;
+            let button = egui::Button::new(RichText::new(text).size(16.0).color(if selected {
+                BG
+            } else {
+                TEXT
+            }))
+            .min_size(Vec2::new(w, h))
+            .fill(if selected { ACCENT } else { PANEL })
+            .rounding(Rounding::same(10.0));
+            if ui.add(button).clicked() {
+                *tab = t;
+            }
+        }
+    });
 }

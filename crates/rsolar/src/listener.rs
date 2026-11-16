@@ -25,7 +25,7 @@ pub enum Command {
     Refresh(u8),
 }
 
-const BACKGROUND_PERIOD: Duration = Duration::from_secs(300);
+const BACKGROUND_PERIOD: Duration = Duration::from_secs(600);
 const RECONNECT_DELAY: Duration = Duration::from_secs(1);
 const SCAN_TIMEOUT: Duration = Duration::from_millis(700);
 

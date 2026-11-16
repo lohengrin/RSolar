@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 auto-launch = "0.6.0"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 dirs = "7.0.0"
 eframe = "0.30.0"
 rsolar-core = { path = "../rsolar-core" }
@@ -18,3 +19,6 @@ winit = "0.30"
 
 [lints]
 workspace = true
+
+[build-dependencies]
+winresource = "0.1.34"

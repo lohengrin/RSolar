@@ -21,9 +21,11 @@ use crate::listener::{self, Command, Event};
 use crate::{autostart, paths};
 
 const RETENTION_SECS: u64 = 30 * 24 * 3600;
-const SAMPLE_INTERVAL_SECS: u64 = 300;
+const SAMPLE_INTERVAL_SECS: u64 = 3600;
 const KEY_DEBOUNCE: Duration = Duration::from_millis(400);
 const REAP_PERIOD: Duration = Duration::from_secs(1);
+/// A Refresh(15) burst lasts 15 x 2 s; renew it before it runs out while the popup is open.
+const REFRESH_PERIOD: Duration = Duration::from_secs(20);
 
 enum Ui {
     Toggle,
@@ -46,6 +48,7 @@ struct Daemon {
     reading: Option<SolarReading>,
     popup: Option<UiProcess>,
     last_toggle: Instant,
+    last_refresh: Instant,
     tray: Option<(TrayIcon, CheckMenuItem)>,
 }
 
@@ -69,6 +72,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         reading: None,
         popup: None,
         last_toggle: Instant::now() - KEY_DEBOUNCE,
+        last_refresh: Instant::now(),
         tray: None,
     };
     event_loop.run_app(&mut daemon)?;
@@ -76,21 +80,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn tray_icon_image() -> Icon {
-    // 32x32 yellow disc, transparent corners.
-    let n = 32u32;
-    let mut rgba = Vec::with_capacity((n * n * 4) as usize);
-    for y in 0..n {
-        for x in 0..n {
-            let (dx, dy) = (x as f32 - 15.5, y as f32 - 15.5);
-            let inside = dx * dx + dy * dy <= 14.0 * 14.0;
-            rgba.extend_from_slice(if inside {
-                &[255, 196, 61, 255]
-            } else {
-                &[0, 0, 0, 0]
-            });
-        }
-    }
-    Icon::from_rgba(rgba, n, n).expect("valid icon")
+    let (rgba, w, h) = crate::icon::tray_rgba();
+    Icon::from_rgba(rgba, w, h).expect("valid icon")
 }
 
 impl Daemon {
@@ -176,6 +167,7 @@ impl Daemon {
         }
         // Live updates while the window is open.
         let _ = self.commands.send(Command::Refresh(15));
+        self.last_refresh = Instant::now();
     }
 
     fn toggle(&mut self) {
@@ -260,6 +252,10 @@ impl ApplicationHandler<()> for Daemon {
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         self.reap();
+        if self.popup.is_some() && self.last_refresh.elapsed() >= REFRESH_PERIOD {
+            let _ = self.commands.send(Command::Refresh(15));
+            self.last_refresh = Instant::now();
+        }
         el.set_control_flow(if self.popup.is_some() {
             ControlFlow::WaitUntil(Instant::now() + REAP_PERIOD)
         } else {

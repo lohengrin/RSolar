@@ -26,11 +26,23 @@ impl BatteryStatus {
     }
 }
 
-/// Map a lux value to a gauge position in `0.0..=1.0` (square-root scale so
-/// low light levels remain readable, saturating at [`GAUGE_MAX_LUX`]).
+/// Labelled lux values of the dial. They are spaced evenly around the dial,
+/// like on the original Solar App, so low light levels stay readable.
+pub const GAUGE_TICKS: [u16; 6] = [0, 25, 50, 100, 250, 500];
+
+/// Map a lux value to a dial position in `0.0..=1.0`: linear between the
+/// [`GAUGE_TICKS`], which sit at `i / 5`, saturating at [`GAUGE_MAX_LUX`].
 #[must_use]
 pub fn gauge_position(lux: u16) -> f32 {
-    (f32::from(lux) / GAUGE_MAX_LUX).clamp(0.0, 1.0).sqrt()
+    let lux = f32::from(lux).min(GAUGE_MAX_LUX);
+    let segments = (GAUGE_TICKS.len() - 1) as f32;
+    for (i, pair) in GAUGE_TICKS.windows(2).enumerate() {
+        let (lo, hi) = (f32::from(pair[0]), f32::from(pair[1]));
+        if lux <= hi {
+            return (i as f32 + (lux - lo) / (hi - lo)) / segments;
+        }
+    }
+    1.0
 }
 
 #[cfg(test)]
@@ -44,9 +56,12 @@ mod tests {
     }
 
     #[test]
-    fn gauge_bounds() {
-        assert_eq!(gauge_position(0), 0.0);
+    fn gauge_ticks_are_evenly_spaced() {
+        for (i, t) in GAUGE_TICKS.iter().enumerate() {
+            let expected = i as f32 / 5.0;
+            assert!((gauge_position(*t) - expected).abs() < 1e-6, "tick {t}");
+        }
+        assert!((gauge_position(75) - 0.5).abs() < 1e-6);
         assert_eq!(gauge_position(5000), 1.0);
-        assert!(gauge_position(125) > 0.49 && gauge_position(125) < 0.51);
     }
 }
