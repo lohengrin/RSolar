@@ -1,9 +1,8 @@
 # RSolar
 
-A lightweight, modern replacement for Logitech's discontinued **Solar App**, for the **K750 Solar** keyboard
-(Unifying receiver).
+A lightweight, modern replacement for Logitech's discontinued **Solar App**, for the **K750 Solar** keyboard (Unifying receiver).
 
-![Original UI](LogitechSolarApp.png)
+![UI](RSolar.png)
 
 ## Features
 
@@ -89,8 +88,7 @@ Tested on Windows 11 with a K750 on a Unifying receiver.
 
 ## Acknowledgements
 
-Protocol knowledge comes from [Solaar](https://github.com/pwr-Solaar/Solaar) and
-[OpenLogi](https://github.com/AprilNEA/OpenLogi).
+Protocol knowledge comes from [Solaar](https://github.com/pwr-Solaar/Solaar) and [OpenLogi](https://github.com/AprilNEA/OpenLogi).
 
 ## License
 
