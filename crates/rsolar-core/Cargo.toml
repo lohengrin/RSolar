@@ -1,0 +1,12 @@
+[package]
+name = "rsolar-core"
+description = "Device state model and helpers for RSolar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
