@@ -66,7 +66,7 @@
     </ComponentGroup>
 
     <Feature Id="Main" Title="RSolar" Description="The RSolar tray application."
-             Level="1" AllowAdvertise="no" Absent="disallow" ConfigurableDirectory="INSTALLFOLDER">
+             Level="1" AllowAdvertise="no" AllowAbsent="no" ConfigurableDirectory="INSTALLFOLDER">
       <ComponentGroupRef Id="MainComponents" />
       <Feature Id="Autostart" Title="Start RSolar automatically at login"
                Description="Starts the RSolar tray application every time you sign in to Windows."
