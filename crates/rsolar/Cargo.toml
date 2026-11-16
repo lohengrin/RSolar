@@ -7,6 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+auto-launch = "0.6.0"
 dirs = "7.0.0"
 eframe = "0.30.0"
 rsolar-core = { path = "../rsolar-core" }

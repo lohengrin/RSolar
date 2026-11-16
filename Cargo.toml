@@ -6,7 +6,7 @@ members = ["crates/rsolar-hidpp", "crates/rsolar-core", "crates/rsolar"]
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-rust-version = "1.80"
+rust-version = "1.89"
 authors = ["lohengrin"]
 
 [workspace.lints.rust]

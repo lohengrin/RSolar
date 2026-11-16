@@ -10,9 +10,10 @@ use eframe::egui::{
 use rsolar_core::history::{History, Sample};
 use rsolar_core::{gauge_position, BatteryStatus, GAUGE_MAX_LUX};
 use rsolar_hidpp::SolarReading;
-use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
+use crate::autostart;
 use crate::listener::{self, Command, Event};
 
 const RETENTION_SECS: u64 = 30 * 24 * 3600;
@@ -34,6 +35,7 @@ enum Tab {
 }
 
 enum Ui {
+    Autostart,
     Toggle,
     Quit,
 }
@@ -49,6 +51,7 @@ struct App {
     quitting: bool,
     tab: Tab,
     last_toggle: Instant,
+    autostart_item: CheckMenuItem,
     _tray: TrayIcon,
 }
 
@@ -113,14 +116,22 @@ impl App {
         let menu = Menu::new();
         let show = MenuItem::new("Show / Hide", true, None);
         let quit = MenuItem::new("Quit", true, None);
-        menu.append_items(&[&show, &quit])?;
-        let (show_id, quit_id): (MenuId, MenuId) = (show.id().clone(), quit.id().clone());
+        let autostart_item =
+            CheckMenuItem::new("Start at login", true, autostart::is_enabled(), None);
+        menu.append_items(&[&show, &autostart_item, &quit])?;
+        let (show_id, quit_id, auto_id): (MenuId, MenuId, MenuId) = (
+            show.id().clone(),
+            quit.id().clone(),
+            autostart_item.id().clone(),
+        );
 
         let (ui_tx, ui_events) = mpsc::channel();
         let (tx1, c1) = (ui_tx.clone(), ctx.clone());
         MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
             if e.id == show_id {
                 let _ = tx1.send(Ui::Toggle);
+            } else if e.id == auto_id {
+                let _ = tx1.send(Ui::Autostart);
             } else if e.id == quit_id {
                 let _ = tx1.send(Ui::Quit);
             }
@@ -160,6 +171,7 @@ impl App {
             quitting: false,
             tab: Tab::Battery,
             last_toggle: Instant::now() - KEY_DEBOUNCE,
+            autostart_item,
             _tray: tray,
         })
     }
@@ -214,6 +226,13 @@ impl App {
         while let Ok(u) = self.ui_events.try_recv() {
             match u {
                 Ui::Toggle => self.toggle(ctx),
+                Ui::Autostart => {
+                    // The item has already flipped its own check state.
+                    let want = self.autostart_item.is_checked();
+                    if autostart::set_enabled(want).is_err() {
+                        self.autostart_item.set_checked(!want);
+                    }
+                }
                 Ui::Quit => {
                     self.quitting = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
