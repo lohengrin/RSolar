@@ -16,6 +16,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::window::WindowId;
 
+use crate::i18n::tr;
 use crate::listener::{self, Command, Event};
 use crate::{autostart, paths};
 
@@ -95,9 +96,9 @@ fn tray_icon_image() -> Icon {
 impl Daemon {
     fn build_tray(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let menu = Menu::new();
-        let show = MenuItem::new("Show / Hide", true, None);
-        let auto = CheckMenuItem::new("Start at login", true, autostart::is_enabled(), None);
-        let quit = MenuItem::new("Quit", true, None);
+        let show = MenuItem::new(tr().tray_show_hide, true, None);
+        let auto = CheckMenuItem::new(tr().tray_autostart, true, autostart::is_enabled(), None);
+        let quit = MenuItem::new(tr().tray_quit, true, None);
         menu.append_items(&[&show, &auto, &quit])?;
         let (show_id, auto_id, quit_id) = (show.id().clone(), auto.id().clone(), quit.id().clone());
 

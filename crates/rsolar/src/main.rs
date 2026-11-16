@@ -4,6 +4,7 @@
 mod autostart;
 mod daemon;
 mod dump;
+mod i18n;
 mod listener;
 mod paths;
 mod ui;

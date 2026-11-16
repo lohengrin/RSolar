@@ -12,6 +12,7 @@ use eframe::egui::{
 use rsolar_core::history::{now_secs, read_samples, Sample};
 use rsolar_core::{gauge_position, BatteryStatus, GAUGE_MAX_LUX};
 
+use crate::i18n::tr;
 use crate::paths;
 
 const OFFSCREEN: Pos2 = Pos2::new(-10_000.0, -10_000.0);
@@ -140,8 +141,8 @@ impl eframe::App for UiApp {
                 gauge(ui, self.lux);
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.tab, Tab::Battery, "Battery");
-                    ui.selectable_value(&mut self.tab, Tab::History, "History");
+                    ui.selectable_value(&mut self.tab, Tab::Battery, tr().tab_battery);
+                    ui.selectable_value(&mut self.tab, Tab::History, tr().tab_history);
                 });
                 ui.add_space(8.0);
                 match self.tab {
@@ -278,16 +279,18 @@ fn battery(ui: &mut egui::Ui, charge: Option<u8>) {
         Color32::WHITE,
     );
 
-    let status = charge.map_or("Unknown", |c| match BatteryStatus::from_charge(c) {
-        BatteryStatus::Critical => "Critical",
-        BatteryStatus::Low => "Low",
-        BatteryStatus::Good => "Good",
-        BatteryStatus::Excellent => "Excellent",
+    let status = charge.map_or(tr().status_unknown, |c| {
+        match BatteryStatus::from_charge(c) {
+            BatteryStatus::Critical => tr().status_critical,
+            BatteryStatus::Low => tr().status_low,
+            BatteryStatus::Good => tr().status_good,
+            BatteryStatus::Excellent => tr().status_excellent,
+        }
     });
     p.text(
         Pos2::new(rect.center().x, rect.bottom() - 28.0),
         Align2::CENTER_CENTER,
-        format!("Status: {status}"),
+        format!("{} : {status}", tr().status),
         FontId::proportional(16.0),
         TEXT,
     );
@@ -303,7 +306,7 @@ fn history_chart(ui: &mut egui::Ui, samples: &[Sample]) {
         p.text(
             rect.center(),
             Align2::CENTER_CENTER,
-            "Collecting data…",
+            tr().collecting,
             FontId::proportional(14.0),
             MUTED,
         );
@@ -334,7 +337,7 @@ fn history_chart(ui: &mut egui::Ui, samples: &[Sample]) {
     p.text(
         rect.left_top() + Vec2::new(14.0, 8.0),
         Align2::LEFT_CENTER,
-        "Last 7 days – charge (yellow), light (grey)",
+        tr().history_legend,
         FontId::proportional(11.0),
         MUTED,
     );

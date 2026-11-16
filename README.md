@@ -11,6 +11,7 @@ A lightweight, modern replacement for Logitech's discontinued **Solar App**, for
 - Live light level (lux gauge with digital readout)
 - Battery charge and status
 - Charge / light history (last 7 days shown, 30 days kept)
+- English and French UI (system language; override with `RSOLAR_LANG=en|fr`)
 - Tray icon with *Show / Hide*, *Start at login* and *Quit*
 - Small footprint: the resident tray process uses ~14 MB; the popup window is a separate process that only
   exists while it is open

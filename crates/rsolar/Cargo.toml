@@ -12,6 +12,7 @@ dirs = "7.0.0"
 eframe = "0.30.0"
 rsolar-core = { path = "../rsolar-core" }
 rsolar-hidpp = { path = "../rsolar-hidpp" }
+sys-locale = "0.3.2"
 tray-icon = "0.24.2"
 winit = "0.30"
 
