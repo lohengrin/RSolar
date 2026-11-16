@@ -57,10 +57,34 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 Pushing a tag like `v0.1.0` builds a Windows zip and attaches it to a GitHub release.
 
+## Linux
+
+Linux is a secondary target: it compiles in CI but has **not been run on real hardware yet**.
+
+1. Install build dependencies (Debian/Ubuntu names):
+
+   ```bash
+   sudo apt-get install libudev-dev libgtk-3-dev libxdo-dev libayatana-appindicator3-dev
+   ```
+
+2. Give your user access to the receiver's `hidraw` device with the provided udev rule, then unplug and replug
+   the receiver:
+
+   ```bash
+   sudo cp packaging/linux/99-rsolar.rules /etc/udev/rules.d/
+   sudo udevadm control --reload-rules && sudo udevadm trigger
+   ```
+
+3. Run `cargo run --release`. Data lives in `~/.local/share/rsolar/`, and *Start at login* creates an entry in
+   `~/.config/autostart/`.
+
+Caveats: the tray icon needs an AppIndicator/StatusNotifier host (GNOME needs the *AppIndicator* extension), and
+window placement / always-on-top are not guaranteed under Wayland. Logitech's own Solaar must not be running at
+the same time if it holds the receiver exclusively.
+
 ## Status
 
-Tested on Windows 11 with a K750 on a Unifying receiver. Linux is planned: it needs a udev rule granting access
-to the receiver's `hidraw` node and has not been tried yet.
+Tested on Windows 11 with a K750 on a Unifying receiver.
 
 ## Acknowledgements
 

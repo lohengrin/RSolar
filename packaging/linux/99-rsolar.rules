@@ -1,0 +1,12 @@
+# Allow the logged-in user to talk HID++ to Logitech Unifying receivers
+# (needed by RSolar for the K750 Solar keyboard). Only the Unifying receiver
+# c52b has been verified; the other ids are older Unifying/Nano variants.
+#
+# Install:
+#   sudo cp 99-rsolar.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+# then unplug and replug the receiver.
+
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c52b", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c532", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c534", TAG+="uaccess"
