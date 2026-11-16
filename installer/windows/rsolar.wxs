@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RSolar per-user MSI (WiX v4+ schema).
+
+  Build (see .github/workflows/msi.yml):
+    wix build installer/windows/rsolar.wxs -arch x64 \
+      -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext \
+      -d Version=0.1.0 -d ExePath=<path to rsolar.exe> -d RepoRoot=<repo root>
+
+  The "Start RSolar automatically at login" feature is selected by default and
+  writes the same HKCU Run value ("RSolar") that `rsolar autostart on` and the
+  tray menu use, so all three stay in sync.
+
+  Silent install without autostart:  msiexec /i rsolar.msi /qn REMOVE=Autostart
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="RSolar"
+           Manufacturer="RSolar"
+           Version="$(Version)"
+           UpgradeCode="55395467-6347-4BB8-B31C-CC153C1C4811"
+           Scope="perUser"
+           Language="1033"
+           Compressed="yes">
+
+    <SummaryInformation Description="Solar App replacement for the Logitech K750" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of RSolar is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon" SourceFile="$(RepoRoot)\crates\rsolar\assets\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/lohengrin/RSolar" />
+
+    <!-- The tray process has no window to close: terminate it for upgrades/uninstall.
+         This also ends a running popup (same executable). -->
+    <util:CloseApplication Id="CloseRSolar" Target="rsolar.exe" CloseMessage="no"
+                           RebootPrompt="no" ElevatedCloseMessage="no" TerminateProcess="0" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="RSolar" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <ComponentGroup Id="MainComponents" Directory="INSTALLFOLDER">
+      <Component Id="MainExecutable">
+        <File Id="RSolarExe" Source="$(ExePath)" KeyPath="yes" />
+      </Component>
+      <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder">
+        <Shortcut Id="RSolarShortcut" Name="RSolar" Target="[INSTALLFOLDER]rsolar.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+        <RegistryValue Root="HKCU" Key="Software\RSolar" Name="StartMenuShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="AutostartComponents" Directory="INSTALLFOLDER">
+      <Component Id="AutostartRegistry">
+        <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                       Name="RSolar" Type="string" Value="&quot;[INSTALLFOLDER]rsolar.exe&quot;"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="RSolar" Description="The RSolar tray application."
+             Level="1" AllowAdvertise="no" Absent="disallow" ConfigurableDirectory="INSTALLFOLDER">
+      <ComponentGroupRef Id="MainComponents" />
+      <Feature Id="Autostart" Title="Start RSolar automatically at login"
+               Description="Starts the RSolar tray application every time you sign in to Windows."
+               Level="1" AllowAdvertise="no">
+        <ComponentGroupRef Id="AutostartComponents" />
+      </Feature>
+    </Feature>
+
+    <!-- Offer to launch the app on the last page. -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch RSolar" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <CustomAction Id="LaunchRSolar" FileRef="RSolarExe" ExeCommand="" Return="asyncNoWait" />
+
+    <WixVariable Id="WixUILicenseRtf" Value="$(RepoRoot)\installer\windows\license.rtf" />
+
+    <ui:WixUI Id="WixUI_FeatureTree" />
+    <UI>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchRSolar"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
+    </UI>
+  </Package>
+</Wix>

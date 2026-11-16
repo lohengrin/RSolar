@@ -1,0 +1,45 @@
+name: MSI
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - "installer/windows/**"
+      - ".github/workflows/msi.yml"
+
+jobs:
+  msi:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p rsolar
+
+      - name: Install WiX
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix
+          wix --version
+          try { wix eula accept wix7 } catch { Write-Host "no EULA step needed" }
+          $v = (wix --version).Split('+')[0]
+          wix extension add -g "WixToolset.UI.wixext/$v"
+          wix extension add -g "WixToolset.Util.wixext/$v"
+
+      - name: Build MSI
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory out | Out-Null
+          wix build installer/windows/rsolar.wxs -arch x64 `
+            -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext `
+            -d Version=$version `
+            -d ExePath="$PWD\target\release\rsolar.exe" `
+            -d RepoRoot="$PWD" `
+            -o "out/rsolar-$version-windows-x64.msi"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msi
+          path: out/*.msi
