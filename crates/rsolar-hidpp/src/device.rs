@@ -39,12 +39,13 @@ pub enum Error {
 /// responses from notifications).
 const SW_ID: u8 = 0x0A;
 const ROOT_FEATURE: u8 = 0x00;
-const TIMEOUT: Duration = Duration::from_millis(1500);
+const DEFAULT_TIMEOUT: Duration = Duration::from_millis(1500);
 
 /// A request/response session. Notifications seen while waiting for a
 /// response are kept in [`Session::pending`].
 pub struct Session<T: Transport> {
     transport: T,
+    timeout: Duration,
     pub pending: Vec<Frame>,
 }
 
@@ -52,8 +53,14 @@ impl<T: Transport> Session<T> {
     pub const fn new(transport: T) -> Self {
         Self {
             transport,
+            timeout: DEFAULT_TIMEOUT,
             pending: Vec::new(),
         }
+    }
+
+    /// Change how long [`Session::request`] waits for a response.
+    pub const fn set_timeout(&mut self, timeout: Duration) {
+        self.timeout = timeout;
     }
 
     /// Send a request and wait for the matching response.
@@ -77,7 +84,7 @@ impl<T: Transport> Session<T> {
         };
         self.transport.write(&req.encode()?)?;
 
-        let deadline = Instant::now() + TIMEOUT;
+        let deadline = Instant::now() + self.timeout;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {

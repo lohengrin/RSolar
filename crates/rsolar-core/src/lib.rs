@@ -1,5 +1,7 @@
 //! Device state model and display helpers (gauge mapping, battery status).
 
+pub mod history;
+
 /// Upper bound of the lux gauge, as on the original Solar App dial.
 pub const GAUGE_MAX_LUX: f32 = 500.0;
 
