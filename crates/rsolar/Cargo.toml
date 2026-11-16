@@ -13,6 +13,7 @@ eframe = "0.30.0"
 rsolar-core = { path = "../rsolar-core" }
 rsolar-hidpp = { path = "../rsolar-hidpp" }
 tray-icon = "0.24.2"
+winit = "0.30"
 
 [lints]
 workspace = true

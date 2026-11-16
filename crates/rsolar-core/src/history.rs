@@ -36,6 +36,31 @@ impl Sample {
     }
 }
 
+/// Current time as Unix seconds.
+#[must_use]
+pub fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Read samples at or after `cutoff` without touching the file (safe to use
+/// from a process that does not own the history). Malformed lines are ignored.
+#[must_use]
+pub fn read_samples(path: &Path, cutoff: u64) -> Vec<Sample> {
+    File::open(path).map_or_else(
+        |_| Vec::new(),
+        |f| {
+            BufReader::new(f)
+                .lines()
+                .map_while(Result::ok)
+                .filter_map(|l| Sample::from_line(&l))
+                .filter(|s| s.unix_secs >= cutoff)
+                .collect()
+        },
+    )
+}
+
 /// History file handle. Samples are kept in memory (a month at 5-minute
 /// resolution is under 9 000 entries) and appended to disk.
 pub struct History {
@@ -59,16 +84,7 @@ impl History {
     ) -> io::Result<Self> {
         let path = path.into();
         let cutoff = now.saturating_sub(retention_secs);
-        let samples = match File::open(&path) {
-            Ok(f) => BufReader::new(f)
-                .lines()
-                .map_while(Result::ok)
-                .filter_map(|l| Sample::from_line(&l))
-                .filter(|s| s.unix_secs >= cutoff)
-                .collect::<Vec<_>>(),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
-            Err(e) => return Err(e),
-        };
+        let samples = read_samples(&path, cutoff);
         let mut h = Self {
             path,
             retention_secs,

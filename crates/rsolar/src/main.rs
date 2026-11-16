@@ -1,7 +1,12 @@
-mod app;
+// No console window for the tray daemon in release builds.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod autostart;
+mod daemon;
 mod dump;
 mod listener;
+mod paths;
+mod ui;
 
 fn fail(e: impl std::fmt::Display) -> ! {
     eprintln!("error: {e}");
@@ -10,11 +15,8 @@ fn fail(e: impl std::fmt::Display) -> ! {
 
 fn main() {
     match std::env::args().nth(1).as_deref() {
-        Some("dump") => {
-            if let Err(e) = dump::run() {
-                fail(e);
-            }
-        }
+        Some("ui") => ui::run().unwrap_or_else(|e| fail(e)),
+        Some("dump") => dump::run().unwrap_or_else(|e| fail(e)),
         Some("autostart") => match std::env::args().nth(2).as_deref() {
             Some("on") => autostart::set_enabled(true).unwrap_or_else(|e| fail(e)),
             Some("off") => autostart::set_enabled(false).unwrap_or_else(|e| fail(e)),
@@ -27,6 +29,7 @@ fn main() {
             "RSolar {}\n\
              usage: rsolar                      run the tray application\n       \
                     rsolar autostart [on|off]   start at login\n       \
+                    rsolar ui                   popup window (started by the tray app)\n       \
                     rsolar dump                 protocol debugging",
             env!("CARGO_PKG_VERSION")
         ),
@@ -35,9 +38,7 @@ fn main() {
                 eprintln!("RSolar is already running.");
                 return;
             };
-            if let Err(e) = app::run() {
-                fail(e);
-            }
+            daemon::run().unwrap_or_else(|e| fail(e));
         }
     }
 }
