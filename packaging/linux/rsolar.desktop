@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=RSolar
+Comment=Light level and battery of the Logitech K750 Solar keyboard
+Comment[fr]=Luminosité et batterie du clavier Logitech K750 Solar
+Exec=rsolar
+Icon=rsolar
+Terminal=false
+Categories=Utility;
+StartupNotify=false

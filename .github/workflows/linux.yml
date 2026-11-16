@@ -1,0 +1,76 @@
+name: Linux packages
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - "packaging/linux/**"
+      - "crates/rsolar/Cargo.toml"
+      - ".github/workflows/linux.yml"
+
+jobs:
+  linux:
+    # Oldest supported runner, so the binary runs on older glibc versions too.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libudev-dev libgtk-3-dev libxdo-dev libayatana-appindicator3-dev rpm
+      - run: cargo build --release -p rsolar
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb,cargo-generate-rpm
+
+      - name: Build deb and rpm
+        run: |
+          mkdir out
+          cargo deb -p rsolar --no-build -o out/
+          cargo generate-rpm -p crates/rsolar -o out/
+
+      - name: Build tar.gz
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          name="rsolar-$version-linux-x86_64"
+          mkdir "$name"
+          cp target/release/rsolar crates/rsolar/assets/icon-256.png "$name/"
+          cp packaging/linux/{99-rsolar.rules,rsolar.desktop,install.sh,uninstall.sh} README.md LICENSE "$name/"
+          chmod +x "$name/install.sh" "$name/uninstall.sh"
+          tar czf "out/$name.tar.gz" "$name"
+
+      - name: Inspect packages
+        run: |
+          ls -l out
+          dpkg-deb -I out/*.deb
+          dpkg-deb -c out/*.deb
+          rpm -qpl out/*.rpm
+          rpm -qpR out/*.rpm
+          tar tzf out/*.tar.gz
+
+      - name: Smoke test (install deb, run, remove)
+        run: |
+          sudo apt-get install -y ./out/*.deb
+          rsolar --help
+          ldd /usr/bin/rsolar | grep -i "not found" && exit 1 || true
+          test -f /usr/lib/udev/rules.d/99-rsolar.rules
+          test -f /usr/share/applications/rsolar.desktop
+          desktop-file-validate /usr/share/applications/rsolar.desktop || true
+          sudo apt-get remove -y rsolar
+          test ! -e /usr/bin/rsolar
+
+      - name: Smoke test (tarball install into a prefix)
+        run: |
+          tar xzf out/*.tar.gz -C /tmp
+          PREFIX=/tmp/prefix /tmp/rsolar-*-linux-x86_64/install.sh
+          /tmp/prefix/bin/rsolar --help
+          PREFIX=/tmp/prefix /tmp/rsolar-*-linux-x86_64/uninstall.sh
+          test ! -e /tmp/prefix/bin/rsolar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out/*
