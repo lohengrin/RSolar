@@ -29,8 +29,11 @@ jobs:
   msi:
     uses: ./.github/workflows/msi.yml
 
+  linux:
+    uses: ./.github/workflows/linux.yml
+
   publish:
-    needs: [zip, msi]
+    needs: [zip, msi, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
