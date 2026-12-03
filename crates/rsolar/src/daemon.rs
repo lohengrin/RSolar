@@ -49,6 +49,7 @@ struct Daemon {
     popup: Option<UiProcess>,
     last_toggle: Instant,
     last_refresh: Instant,
+    #[cfg(not(target_os = "linux"))]
     tray: Option<(TrayIcon, CheckMenuItem)>,
 }
 
@@ -73,8 +74,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         popup: None,
         last_toggle: Instant::now() - KEY_DEBOUNCE,
         last_refresh: Instant::now(),
+        #[cfg(not(target_os = "linux"))]
         tray: None,
     };
+    #[cfg(target_os = "linux")]
+    spawn_gtk_tray(daemon.ui_tx.clone(), daemon.proxy.clone())?;
     event_loop.run_app(&mut daemon)?;
     Ok(())
 }
@@ -84,51 +88,81 @@ fn tray_icon_image() -> Icon {
     Icon::from_rgba(rgba, w, h).expect("valid icon")
 }
 
-impl Daemon {
-    fn build_tray(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        let menu = Menu::new();
-        let show = MenuItem::new(tr().tray_show_hide, true, None);
-        let auto = CheckMenuItem::new(tr().tray_autostart, true, autostart::is_enabled(), None);
-        let quit = MenuItem::new(tr().tray_quit, true, None);
-        menu.append_items(&[&show, &auto, &quit])?;
-        let (show_id, auto_id, quit_id) = (show.id().clone(), auto.id().clone(), quit.id().clone());
+fn build_tray(
+    ui_tx: &Sender<Ui>,
+    proxy: &EventLoopProxy<()>,
+) -> Result<(TrayIcon, CheckMenuItem), Box<dyn std::error::Error>> {
+    let menu = Menu::new();
+    let show = MenuItem::new(tr().tray_show_hide, true, None);
+    let auto = CheckMenuItem::new(tr().tray_autostart, true, autostart::is_enabled(), None);
+    let quit = MenuItem::new(tr().tray_quit, true, None);
+    menu.append_items(&[&show, &auto, &quit])?;
+    let (show_id, auto_id, quit_id) = (show.id().clone(), auto.id().clone(), quit.id().clone());
 
-        let (tx, wake) = (self.ui_tx.clone(), self.proxy.clone());
-        MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
-            let msg = if e.id == show_id {
-                Ui::Toggle
-            } else if e.id == auto_id {
-                Ui::Autostart
-            } else if e.id == quit_id {
-                Ui::Quit
-            } else {
-                return;
-            };
-            let _ = tx.send(msg);
+    let (tx, wake) = (ui_tx.clone(), proxy.clone());
+    MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
+        let msg = if e.id == show_id {
+            Ui::Toggle
+        } else if e.id == auto_id {
+            Ui::Autostart
+        } else if e.id == quit_id {
+            Ui::Quit
+        } else {
+            return;
+        };
+        let _ = tx.send(msg);
+        let _ = wake.send_event(());
+    }));
+    let (tx, wake) = (ui_tx.clone(), proxy.clone());
+    TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
+        if let TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            ..
+        } = e
+        {
+            let _ = tx.send(Ui::Toggle);
             let _ = wake.send_event(());
-        }));
-        let (tx, wake) = (self.ui_tx.clone(), self.proxy.clone());
-        TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = e
-            {
-                let _ = tx.send(Ui::Toggle);
-                let _ = wake.send_event(());
-            }
-        }));
-        let tray = TrayIconBuilder::new()
-            .with_tooltip("RSolar")
-            .with_icon(tray_icon_image())
-            .with_menu(Box::new(menu))
-            .with_menu_on_left_click(false)
-            .build()?;
-        self.tray = Some((tray, auto));
-        Ok(())
-    }
+        }
+    }));
+    let tray = TrayIconBuilder::new()
+        .with_tooltip("RSolar")
+        .with_icon(tray_icon_image())
+        .with_menu(Box::new(menu))
+        .with_menu_on_left_click(false)
+        .build()?;
+    Ok((tray, auto))
+}
 
+/// `tray-icon` needs a GTK main loop on the thread that owns the icon, which
+/// `winit` does not provide, so the tray gets a thread of its own.
+#[cfg(target_os = "linux")]
+fn spawn_gtk_tray(ui_tx: Sender<Ui>, proxy: EventLoopProxy<()>) -> Result<(), String> {
+    let (ready_tx, ready_rx) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("gtk-tray".into())
+        .spawn(move || {
+            let tray = gtk::init()
+                .map_err(|e| e.to_string())
+                .and_then(|()| build_tray(&ui_tx, &proxy).map_err(|e| e.to_string()));
+            match tray {
+                Ok(_tray) => {
+                    let _ = ready_tx.send(Ok(()));
+                    gtk::main();
+                }
+                Err(e) => {
+                    let _ = ready_tx.send(Err(e));
+                }
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    ready_rx
+        .recv()
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("cannot create tray icon: {e}"))
+}
+
+impl Daemon {
     /// Forget the popup if its process has exited.
     fn reap(&mut self) {
         if let Some(p) = &mut self.popup {
@@ -216,6 +250,15 @@ impl Daemon {
         while let Ok(u) = self.ui_rx.try_recv() {
             match u {
                 Ui::Toggle => self.toggle(),
+                // The menu item lives on the GTK thread and has already
+                // flipped its own check state; follow it.
+                #[cfg(target_os = "linux")]
+                Ui::Autostart => {
+                    if let Err(e) = autostart::set_enabled(!autostart::is_enabled()) {
+                        eprintln!("error: cannot change autostart: {e}");
+                    }
+                }
+                #[cfg(not(target_os = "linux"))]
                 Ui::Autostart => {
                     if let Some((_, item)) = &self.tray {
                         // The item has already flipped its own check state.
@@ -235,11 +278,18 @@ impl Daemon {
 }
 
 impl ApplicationHandler<()> for Daemon {
+    #[cfg(target_os = "linux")]
+    fn resumed(&mut self, _: &ActiveEventLoop) {}
+
+    #[cfg(not(target_os = "linux"))]
     fn resumed(&mut self, el: &ActiveEventLoop) {
         if self.tray.is_none() {
-            if let Err(e) = self.build_tray() {
-                eprintln!("error: cannot create tray icon: {e}");
-                el.exit();
+            match build_tray(&self.ui_tx, &self.proxy) {
+                Ok(tray) => self.tray = Some(tray),
+                Err(e) => {
+                    eprintln!("error: cannot create tray icon: {e}");
+                    el.exit();
+                }
             }
         }
     }

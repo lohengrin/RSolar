@@ -31,8 +31,8 @@ Packages for x86_64 are attached to each release (built on Ubuntu 22.04, glibc 2
 - **Any distribution:** unpack `rsolar-<version>-linux-x86_64.tar.gz` and run `sudo ./install.sh` (or `./install.sh`
   for a per-user install under `~/.local`; it then prints the `sudo` command needed for the udev rule)
 
-The packages install the udev rule and reload udev; **unplug and replug the receiver afterwards**. They are
-untested on real Linux hardware so far.
+The packages install the udev rule and reload udev; **unplug and replug the receiver afterwards**. The packages
+themselves have not been tested on real hardware yet (see [Linux](#linux)).
 
 ## Usage
 
@@ -78,7 +78,10 @@ Pushing a tag like `v0.1.0` builds a Windows zip and attaches it to a GitHub rel
 
 ## Linux
 
-Linux is a secondary target: it compiles in CI but has **not been run on real hardware yet**.
+Linux is a secondary target. A build from source has been run on Ubuntu (GNOME, Wayland) with a K750 on a
+Unifying receiver: the keyboard is detected, history is recorded and the Solar key opens the popup. The release
+packages and the udev rule below are still untested on real hardware (that machine already had access to the
+receiver through Solaar's udev rule).
 
 1. Install build dependencies (Debian/Ubuntu names):
 
@@ -103,7 +106,7 @@ the same time if it holds the receiver exclusively.
 
 ## Status
 
-Tested on Windows 11 with a K750 on a Unifying receiver.
+Tested on Windows 11 with a K750 on a Unifying receiver; partly tested on Ubuntu (see [Linux](#linux)).
 
 ## Acknowledgements
 

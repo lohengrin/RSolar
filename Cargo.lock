@@ -3189,6 +3189,7 @@ dependencies = [
  "chrono",
  "dirs 7.0.0",
  "eframe",
+ "gtk",
  "rsolar-core",
  "rsolar-hidpp",
  "sys-locale",
