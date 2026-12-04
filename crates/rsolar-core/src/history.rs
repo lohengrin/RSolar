@@ -96,14 +96,17 @@ impl History {
     }
 
     /// Record a sample unless one was stored less than `min_interval_secs`
-    /// ago and the charge is unchanged. Returns whether it was stored.
+    /// ago and the charge is unchanged. A sample with a light level is also
+    /// stored if none was saved during that interval: charge-only reports
+    /// must not crowd out the less frequent light measurements. Returns
+    /// whether it was stored.
     ///
     /// # Errors
     /// I/O failure while appending.
     pub fn record(&mut self, s: Sample) -> io::Result<bool> {
         if let Some(last) = self.samples.last() {
             let too_soon = s.unix_secs < last.unix_secs + self.min_interval_secs;
-            if too_soon && last.charge == s.charge {
+            if too_soon && last.charge == s.charge && !self.adds_light(s) {
                 return Ok(false);
             }
         }
@@ -117,6 +120,17 @@ impl History {
         f.write_all(s.to_line().as_bytes())?;
         self.samples.push(s);
         Ok(true)
+    }
+
+    /// Whether `s` has a light level and no recent sample does.
+    fn adds_light(&self, s: Sample) -> bool {
+        s.lux.is_some()
+            && !self
+                .samples
+                .iter()
+                .rev()
+                .take_while(|p| s.unix_secs < p.unix_secs + self.min_interval_secs)
+                .any(|p| p.lux.is_some())
     }
 
     #[must_use]
@@ -197,6 +211,30 @@ mod tests {
         let h2 = History::open(&p, 1000, 60, 200).unwrap();
         assert_eq!(h2.samples().len(), 3);
         assert_eq!(h2.samples()[1].lux, None);
+        let _ = fs::remove_file(p);
+    }
+
+    #[test]
+    fn light_is_not_crowded_out_by_charge_only_samples() {
+        let p = tmp("light");
+        let mut h = History::open(&p, 1000, 60, 100).unwrap();
+        let mut record = |unix_secs, lux| {
+            h.record(Sample {
+                unix_secs,
+                charge: 90,
+                lux,
+            })
+            .unwrap()
+        };
+        assert!(record(100, None));
+        assert!(record(110, Some(40)));
+        assert!(!record(120, Some(41)));
+        assert!(!record(130, None));
+        // The charge-only interval restarts; light is still limited to one
+        // sample per interval.
+        assert!(record(170, None));
+        assert!(record(171, Some(42)));
+        assert!(!record(200, Some(43)));
         let _ = fs::remove_file(p);
     }
 
