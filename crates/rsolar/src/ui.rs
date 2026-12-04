@@ -30,6 +30,7 @@ const WINDOW_SIZE: Vec2 = Vec2::new(
     MARGIN + GAUGE_H + GAP + STATUS_H + GAP + TABS_H + GAP + PANEL_H + MARGIN,
 );
 const GRID: Color32 = Color32::from_rgba_premultiplied(16, 16, 16, 16);
+const REPOSITORY: &str = "https://github.com/lohengrin/RSolar";
 const HISTORY_RELOAD: Duration = Duration::from_secs(30);
 
 const BG: Color32 = Color32::from_rgb(24, 26, 30);
@@ -66,6 +67,7 @@ struct UiApp {
     samples: Vec<Sample>,
     last_load: Instant,
     tab: Tab,
+    about_open: bool,
     positioned: bool,
     frames: u32,
 }
@@ -130,6 +132,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 samples: load_samples(),
                 last_load: Instant::now(),
                 tab: Tab::Battery,
+                about_open: false,
                 positioned: false,
                 frames: 0,
             }))
@@ -157,7 +160,9 @@ impl eframe::App for UiApp {
                 Msg::Eof => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             }
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        // Escape closes the About box first, then the popup.
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !std::mem::take(&mut self.about_open)
+        {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if !self.positioned {
@@ -195,6 +200,9 @@ impl eframe::App for UiApp {
                     ui.multiply_opacity(opacity);
                     gauge(ui, self.lux, needle);
                 });
+                if about_button(ui) {
+                    self.about_open = true;
+                }
                 ui.add_space(GAP);
                 status_line(ui, self.connected, self.measured_at);
                 ui.add_space(GAP);
@@ -210,6 +218,10 @@ impl eframe::App for UiApp {
                     Tab::History => history_chart(ui, &self.samples),
                 }
             });
+
+        if self.about_open && about_box(ctx) {
+            self.about_open = false;
+        }
     }
 }
 
@@ -346,6 +358,60 @@ fn status_line(ui: &mut egui::Ui, connected: bool, measured_at: Option<u64>) {
         FontId::proportional(13.0),
         color,
     );
+}
+
+/// Round "i" button in the top right corner, beside the gauge.
+fn about_button(ui: &mut egui::Ui) -> bool {
+    let corner = ui.max_rect().right_top();
+    let rect = Rect::from_min_size(corner + Vec2::new(-24.0, 0.0), Vec2::splat(24.0));
+    let response = ui
+        .interact(rect, egui::Id::new("about_button"), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tr().about);
+    let color = if response.hovered() { ACCENT } else { MUTED };
+    let p = ui.painter();
+    p.circle_stroke(rect.center(), 10.0, Stroke::new(1.5_f32, color));
+    p.circle_filled(rect.center() - Vec2::new(0.0, 4.5), 1.6, color);
+    p.line_segment(
+        [
+            rect.center() - Vec2::new(0.0, 1.0),
+            rect.center() + Vec2::new(0.0, 5.5),
+        ],
+        Stroke::new(2.5_f32, color),
+    );
+    response.clicked()
+}
+
+/// Link text in the accent colour: the theme's text override would hide it.
+fn link(text: &str) -> RichText {
+    RichText::new(text).color(ACCENT).underline()
+}
+
+/// Version, credits and project link. Returns true when it should close.
+fn about_box(ctx: &egui::Context) -> bool {
+    let mut close = false;
+    let modal = egui::Modal::new(egui::Id::new("about")).show(ctx, |ui| {
+        ui.set_width(240.0);
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new("RSolar").size(22.0).color(ACCENT));
+            ui.label(format!("{} {}", tr().version, env!("CARGO_PKG_VERSION")));
+            ui.add_space(GAP);
+            ui.label(format!("{} lohengrin", tr().author));
+            ui.add_space(GAP);
+            ui.label(tr().protocol_credits);
+            ui.hyperlink_to(link("Solaar"), "https://github.com/pwr-Solaar/Solaar");
+            ui.hyperlink_to(link("OpenLogi"), "https://github.com/AprilNEA/OpenLogi");
+            ui.add_space(GAP);
+            ui.hyperlink_to(link(tr().project_page), REPOSITORY);
+            ui.add_space(GAP);
+            ui.label(RichText::new("GPL-3.0-or-later").size(11.0).color(MUTED));
+            ui.label(RichText::new(tr().not_affiliated).size(11.0).color(MUTED));
+            ui.add_space(GAP);
+            close = ui.button(tr().close).clicked();
+        });
+    });
+    // A click outside the box closes it too.
+    close || modal.backdrop_response.clicked()
 }
 
 fn battery(ui: &mut egui::Ui, charge: Option<u8>) {
