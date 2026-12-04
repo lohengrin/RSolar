@@ -44,6 +44,7 @@ assets = [
   ["../../packaging/linux/rsolar.desktop", "usr/share/applications/", "644"],
   ["assets/icon-256.png", "usr/share/icons/hicolor/256x256/apps/rsolar.png", "644"],
   ["../../README.md", "usr/share/doc/rsolar/README.md", "644"],
+  ["../../THIRD-PARTY-NOTICES.txt", "usr/share/doc/rsolar/THIRD-PARTY-NOTICES.txt", "644"],
 ]
 
 [package.metadata.generate-rpm]
@@ -56,6 +57,7 @@ assets = [
   { source = "assets/icon-256.png", dest = "/usr/share/icons/hicolor/256x256/apps/rsolar.png", mode = "644" },
   { source = "../../LICENSE", dest = "/usr/share/licenses/rsolar/LICENSE", mode = "644", doc = true },
   { source = "../../README.md", dest = "/usr/share/doc/rsolar/README.md", mode = "644", doc = true },
+  { source = "../../THIRD-PARTY-NOTICES.txt", dest = "/usr/share/doc/rsolar/THIRD-PARTY-NOTICES.txt", mode = "644", doc = true },
 ]
 post_install_script = "udevadm control --reload-rules >/dev/null 2>&1 || true; udevadm trigger --subsystem-match=hidraw --action=add >/dev/null 2>&1 || true"
 post_uninstall_script = "udevadm control --reload-rules >/dev/null 2>&1 || true"

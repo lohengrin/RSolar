@@ -14,17 +14,21 @@ jobs:
     # Oldest supported runner, so the binary runs on older glibc versions too.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libudev-dev libgtk-3-dev libxdo-dev libayatana-appindicator3-dev rpm
       - run: cargo build --release -p rsolar
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2
         with:
           tool: cargo-deb,cargo-generate-rpm
+
+      - run: python3 tools/make_third_party.py
 
       - name: Build deb and rpm
         run: |
@@ -38,7 +42,7 @@ jobs:
           name="rsolar-$version-linux-x86_64"
           mkdir "$name"
           cp target/release/rsolar crates/rsolar/assets/icon-256.png "$name/"
-          cp packaging/linux/{99-rsolar.rules,rsolar.desktop,install.sh,uninstall.sh} README.md LICENSE "$name/"
+          cp packaging/linux/{99-rsolar.rules,rsolar.desktop,install.sh,uninstall.sh} README.md LICENSE THIRD-PARTY-NOTICES.txt "$name/"
           chmod +x "$name/install.sh" "$name/uninstall.sh"
           tar czf "out/$name.tar.gz" "$name"
 
@@ -70,7 +74,7 @@ jobs:
           PREFIX=/tmp/prefix /tmp/rsolar-*-linux-x86_64/uninstall.sh
           test ! -e /tmp/prefix/bin/rsolar
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux
           path: out/*

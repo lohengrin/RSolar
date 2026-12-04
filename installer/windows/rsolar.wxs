@@ -49,6 +49,9 @@
       <Component Id="MainExecutable">
         <File Id="RSolarExe" Source="$(ExePath)" KeyPath="yes" />
       </Component>
+      <Component Id="ThirdPartyNotices">
+        <File Source="$(RepoRoot)\THIRD-PARTY-NOTICES.txt" KeyPath="yes" />
+      </Component>
       <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder">
         <Shortcut Id="RSolarShortcut" Name="RSolar" Target="[INSTALLFOLDER]rsolar.exe"
                   WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />

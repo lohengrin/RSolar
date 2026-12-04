@@ -1,3 +1,4 @@
 /target
+/THIRD-PARTY-NOTICES.txt
 Cargo.lock.bak
 *.log
