@@ -1,6 +1,7 @@
 //! The popup window. It runs as a short-lived child process (`rsolar ui`)
 //! started by the tray daemon, so no GPU driver stays resident while hidden.
-//! Readings arrive on stdin as lines `R <charge> <lux|->`.
+//! Updates arrive on stdin as lines `R <charge> <lux|-> <unix_secs>` (a
+//! reading) and `C <0|1>` (receiver connected or not).
 
 use std::io::BufRead;
 use std::sync::mpsc::{self, Receiver};
@@ -19,13 +20,14 @@ use crate::paths;
 
 const MARGIN: f32 = 16.0;
 const GAUGE_H: f32 = 258.0;
+const STATUS_H: f32 = 16.0;
 const TABS_H: f32 = 38.0;
 const PANEL_H: f32 = 170.0;
 const GAP: f32 = 10.0;
 /// Client size that fits the content exactly (no empty space at the bottom).
 const WINDOW_SIZE: Vec2 = Vec2::new(
     320.0,
-    MARGIN + GAUGE_H + GAP + TABS_H + GAP + PANEL_H + MARGIN,
+    MARGIN + GAUGE_H + GAP + STATUS_H + GAP + TABS_H + GAP + PANEL_H + MARGIN,
 );
 const GRID: Color32 = Color32::from_rgba_premultiplied(16, 16, 16, 16);
 const HISTORY_RELOAD: Duration = Duration::from_secs(30);
@@ -35,6 +37,9 @@ const PANEL: Color32 = Color32::from_rgb(34, 37, 43);
 const TEXT: Color32 = Color32::from_rgb(225, 228, 232);
 const MUTED: Color32 = Color32::from_rgb(130, 136, 146);
 const ACCENT: Color32 = Color32::from_rgb(255, 196, 61);
+const ALERT: Color32 = Color32::from_rgb(225, 70, 60);
+/// Opacity of the values while the receiver is missing.
+const STALE_OPACITY: f32 = 0.35;
 
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Tab {
@@ -43,7 +48,12 @@ enum Tab {
 }
 
 enum Msg {
-    Reading { charge: u8, lux: Option<u16> },
+    Reading {
+        charge: u8,
+        lux: Option<u16>,
+        unix_secs: u64,
+    },
+    Connected(bool),
     Eof,
 }
 
@@ -51,6 +61,8 @@ struct UiApp {
     rx: Receiver<Msg>,
     charge: Option<u8>,
     lux: Option<u16>,
+    measured_at: Option<u64>,
+    connected: bool,
     samples: Vec<Sample>,
     last_load: Instant,
     tab: Tab,
@@ -60,10 +72,15 @@ struct UiApp {
 
 fn parse(line: &str) -> Option<Msg> {
     let mut it = line.split_whitespace();
-    (it.next()? == "R").then_some(())?;
-    let charge = it.next()?.parse().ok()?;
-    let lux = it.next().and_then(|s| s.parse().ok());
-    Some(Msg::Reading { charge, lux })
+    match it.next()? {
+        "R" => Some(Msg::Reading {
+            charge: it.next()?.parse().ok()?,
+            lux: it.next()?.parse().ok(),
+            unix_secs: it.next()?.parse().ok()?,
+        }),
+        "C" => Some(Msg::Connected(it.next()? == "1")),
+        _ => None,
+    }
 }
 
 fn load_samples() -> Vec<Sample> {
@@ -108,6 +125,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 rx,
                 charge: None,
                 lux: None,
+                measured_at: None,
+                connected: true,
                 samples: load_samples(),
                 last_load: Instant::now(),
                 tab: Tab::Battery,
@@ -124,10 +143,16 @@ impl eframe::App for UiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while let Ok(m) = self.rx.try_recv() {
             match m {
-                Msg::Reading { charge, lux } => {
+                Msg::Reading {
+                    charge,
+                    lux,
+                    unix_secs,
+                } => {
+                    self.measured_at = Some(unix_secs);
                     self.charge = Some(charge);
                     self.lux = lux.or(self.lux);
                 }
+                Msg::Connected(c) => self.connected = c,
                 // The daemon went away.
                 Msg::Eof => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             }
@@ -165,12 +190,23 @@ impl eframe::App for UiApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(BG).inner_margin(MARGIN))
             .show(ctx, |ui| {
-                gauge(ui, self.lux, needle);
+                let opacity = if self.connected { 1.0 } else { STALE_OPACITY };
+                ui.scope(|ui| {
+                    ui.multiply_opacity(opacity);
+                    gauge(ui, self.lux, needle);
+                });
+                ui.add_space(GAP);
+                status_line(ui, self.connected, self.measured_at);
                 ui.add_space(GAP);
                 tabs(ui, &mut self.tab);
                 ui.add_space(GAP);
                 match self.tab {
-                    Tab::Battery => battery(ui, self.charge),
+                    Tab::Battery => {
+                        ui.scope(|ui| {
+                            ui.multiply_opacity(opacity);
+                            battery(ui, self.charge);
+                        });
+                    }
                     Tab::History => history_chart(ui, &self.samples),
                 }
             });
@@ -287,6 +323,28 @@ fn gauge(ui: &mut egui::Ui, lux: Option<u16>, needle: f32) {
         "LUX",
         FontId::proportional(12.0),
         MUTED,
+    );
+}
+
+/// Receiver problem if any, else when the values shown were measured.
+fn status_line(ui: &mut egui::Ui, connected: bool, measured_at: Option<u64>) {
+    let (rect, _) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), STATUS_H), Sense::hover());
+    let (text, color) = if !connected {
+        (tr().disconnected.to_owned(), ALERT)
+    } else if let Some(d) = measured_at.and_then(local) {
+        let pattern = format!("{} %H:%M:%S", tr().date_format);
+        let when = d.format(&pattern);
+        (format!("{} : {when}", tr().last_measurement), MUTED)
+    } else {
+        (tr().no_measurement.to_owned(), MUTED)
+    };
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        text,
+        FontId::proportional(13.0),
+        color,
     );
 }
 

@@ -9,6 +9,7 @@ A lightweight, modern replacement for Logitech's discontinued **Solar App**, for
 - Pops up when you press the keyboard's dedicated **Solar key** (press again to hide)
 - Live light level (lux gauge with digital readout)
 - Battery charge and status
+- Time of the last measurement, or a warning when the receiver is not connected
 - Charge / light history (about one sample per hour, plus one whenever the charge changes or a light level is due; the last 7 days are shown, 30 days are kept)
 - English and French UI (system language; override with `RSOLAR_LANG=en|fr`)
 - Tray icon with *Show / Hide*, *Start at login* and *Quit*

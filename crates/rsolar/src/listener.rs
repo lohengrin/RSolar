@@ -86,8 +86,12 @@ pub fn spawn(notify: impl Fn() + Send + 'static) -> (Receiver<Event>, Sender<Com
                     known = None;
                     store_known(None);
                 }
-                let _ = ev_tx.send(Event::Disconnected);
-                notify();
+                // Errors also happen with the receiver plugged in (e.g. the
+                // keyboard sleeps during the first scan): don't report those.
+                if !receiver_present(known) {
+                    let _ = ev_tx.send(Event::Disconnected);
+                    notify();
+                }
                 thread::sleep(RECONNECT_DELAY);
             }
         })
@@ -125,6 +129,13 @@ fn open_known(k: Known) -> Result<Session<HidTransport>, Error> {
         .find(|(pid, _)| *pid == k.pid)
         .map(|(_, t)| Session::new(t))
         .ok_or_else(|| Error::Io("receiver not found".into()))
+}
+
+fn receiver_present(known: Option<Known>) -> bool {
+    HidTransport::open_all_long().is_ok_and(|all| {
+        all.iter()
+            .any(|(pid, _)| known.is_none_or(|k| k.pid == *pid))
+    })
 }
 
 /// Requests may time out while the keyboard sleeps; only I/O errors are fatal.

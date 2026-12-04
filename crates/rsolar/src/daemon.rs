@@ -46,6 +46,9 @@ struct Daemon {
     ui_rx: Receiver<Ui>,
     history: Option<History>,
     reading: Option<SolarReading>,
+    /// When `reading` was received (Unix seconds).
+    reading_at: u64,
+    connected: bool,
     popup: Option<UiProcess>,
     last_toggle: Instant,
     last_refresh: Instant,
@@ -71,6 +74,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         ui_rx,
         history,
         reading: None,
+        reading_at: 0,
+        connected: true,
         popup: None,
         last_toggle: Instant::now() - KEY_DEBOUNCE,
         last_refresh: Instant::now(),
@@ -196,6 +201,7 @@ impl Daemon {
             return;
         };
         self.popup = Some(UiProcess { child, stdin });
+        self.send_connected();
         if let Some(r) = self.reading {
             self.send_reading(r);
         }
@@ -217,18 +223,35 @@ impl Daemon {
         }
     }
 
-    fn send_reading(&mut self, r: SolarReading) {
+    /// Write one line of the popup protocol (see `ui`), if it is open.
+    fn send_line(&mut self, line: &str) {
         let Some(p) = &mut self.popup else { return };
-        let lux = r.lux.map_or("-".to_owned(), |l| l.to_string());
-        if writeln!(p.stdin, "R {} {lux}", r.charge).is_err() {
+        if writeln!(p.stdin, "{line}").is_err() {
             self.popup = None;
+        }
+    }
+
+    fn send_reading(&mut self, r: SolarReading) {
+        let lux = r.lux.map_or("-".to_owned(), |l| l.to_string());
+        self.send_line(&format!("R {} {lux} {}", r.charge, self.reading_at));
+    }
+
+    fn send_connected(&mut self) {
+        self.send_line(&format!("C {}", u8::from(self.connected)));
+    }
+
+    fn set_connected(&mut self, connected: bool) {
+        if self.connected != connected {
+            self.connected = connected;
+            self.send_connected();
         }
     }
 
     fn drain(&mut self, el: &ActiveEventLoop) {
         while let Ok(e) = self.events.try_recv() {
             match e {
-                Event::Connected | Event::Disconnected => {}
+                Event::Connected => self.set_connected(true),
+                Event::Disconnected => self.set_connected(false),
                 Event::KeyPressed => self.toggle(),
                 Event::Reading(r) => {
                     let merged = SolarReading {
@@ -236,9 +259,10 @@ impl Daemon {
                         ..r
                     };
                     self.reading = Some(merged);
+                    self.reading_at = now_secs();
                     if let Some(h) = &mut self.history {
                         let _ = h.record(Sample {
-                            unix_secs: now_secs(),
+                            unix_secs: self.reading_at,
                             charge: r.charge,
                             lux: r.lux,
                         });
