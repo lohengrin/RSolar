@@ -3183,7 +3183,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "rsolar"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "auto-launch",
  "chrono",
@@ -3200,11 +3200,11 @@ dependencies = [
 
 [[package]]
 name = "rsolar-core"
-version = "0.5.0"
+version = "1.0.0"
 
 [[package]]
 name = "rsolar-hidpp"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "hidapi",
  "thiserror 2.0.21",
