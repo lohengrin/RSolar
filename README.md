@@ -25,11 +25,11 @@ The installers are not code-signed, so Windows SmartScreen may warn on first run
 
 ## Install (Linux)
 
-Packages for x86_64 are attached to each release (built on Ubuntu 22.04, glibc 2.35 or newer):
+Packages for x86_64 and aarch64 (e.g. Raspberry Pi 5, 64-bit OS) are attached to each release (built on Ubuntu 22.04, glibc 2.35 or newer):
 
-- **Debian/Ubuntu:** `sudo apt install ./rsolar_<version>-1_amd64.deb`
-- **Fedora/openSUSE:** `sudo dnf install ./rsolar-<version>-1.x86_64.rpm`
-- **Any distribution:** unpack `rsolar-<version>-linux-x86_64.tar.gz` and run `sudo ./install.sh` (or `./install.sh`
+- **Debian/Ubuntu:** `sudo apt install ./rsolar_<version>-1_<amd64|arm64>.deb`
+- **Fedora/openSUSE:** `sudo dnf install ./rsolar-<version>-1.<x86_64|aarch64>.rpm`
+- **Any distribution:** unpack `rsolar-<version>-linux-<x86_64|aarch64>.tar.gz` and run `sudo ./install.sh` (or `./install.sh`
   for a per-user install under `~/.local`; it then prints the `sudo` command needed for the udev rule)
 
 The packages install the udev rule and reload udev; **unplug and replug the receiver afterwards**. The packages

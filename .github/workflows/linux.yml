@@ -11,8 +11,17 @@ on:
 
 jobs:
   linux:
-    # Oldest supported runner, so the binary runs on older glibc versions too.
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Oldest supported runners, so the binary runs on older glibc versions too.
+          - arch: x86_64
+            runner: ubuntu-22.04
+          # Native arm64 build (Raspberry Pi 5 / Raspberry Pi OS 64-bit, etc.).
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
@@ -39,7 +48,7 @@ jobs:
       - name: Build tar.gz
         run: |
           version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
-          name="rsolar-$version-linux-x86_64"
+          name="rsolar-$version-linux-${{ matrix.arch }}"
           mkdir "$name"
           cp target/release/rsolar crates/rsolar/assets/icon-256.png "$name/"
           cp packaging/linux/{99-rsolar.rules,rsolar.desktop,install.sh,uninstall.sh} README.md LICENSE THIRD-PARTY-NOTICES.txt "$name/"
@@ -69,12 +78,12 @@ jobs:
       - name: Smoke test (tarball install into a prefix)
         run: |
           tar xzf out/*.tar.gz -C /tmp
-          PREFIX=/tmp/prefix /tmp/rsolar-*-linux-x86_64/install.sh
+          PREFIX=/tmp/prefix /tmp/rsolar-*-linux-${{ matrix.arch }}/install.sh
           /tmp/prefix/bin/rsolar --help
-          PREFIX=/tmp/prefix /tmp/rsolar-*-linux-x86_64/uninstall.sh
+          PREFIX=/tmp/prefix /tmp/rsolar-*-linux-${{ matrix.arch }}/uninstall.sh
           test ! -e /tmp/prefix/bin/rsolar
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux
+          name: linux-${{ matrix.arch }}
           path: out/*
