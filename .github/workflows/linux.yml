@@ -50,7 +50,7 @@ jobs:
           version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
           name="rsolar-$version-linux-${{ matrix.arch }}"
           mkdir "$name"
-          cp target/release/rsolar crates/rsolar/assets/icon-256.png "$name/"
+          cp target/release/rsolar crates/rsolar/assets/icon-256.png crates/rsolar/assets/icon-64.png "$name/"
           cp packaging/linux/{99-rsolar.rules,rsolar.desktop,install.sh,uninstall.sh} README.md LICENSE THIRD-PARTY-NOTICES.txt "$name/"
           chmod +x "$name/install.sh" "$name/uninstall.sh"
           tar czf "out/$name.tar.gz" "$name"

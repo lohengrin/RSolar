@@ -139,7 +139,70 @@ fn build_tray(
     Ok((tray, auto))
 }
 
-/// `tray-icon` needs a GTK main loop on the thread that owns the icon, which
+/// Name of the application icon in the freedesktop icon theme (installed by the
+/// packages and by `install.sh` as `.../hicolor/<size>/apps/rsolar.png`).
+#[cfg(target_os = "linux")]
+const THEME_ICON: &str = "rsolar";
+
+/// Linux tray published with a theme icon *name*.
+///
+/// `tray-icon` publishes a path to a temporary PNG, which some panels cannot
+/// load (Raspberry Pi OS's `wf-panel-pi` shows an invisible icon, with a working
+/// menu). Every StatusNotifier host can resolve a theme icon name, so use that
+/// whenever the icon is installed. Returns `None` when it is not (running from
+/// a build tree), so the caller falls back to `tray-icon`.
+#[cfg(target_os = "linux")]
+fn build_theme_tray(
+    ui_tx: &Sender<Ui>,
+    proxy: &EventLoopProxy<()>,
+) -> Option<Box<dyn std::any::Any>> {
+    use gtk::prelude::*;
+    use libappindicator::{AppIndicator, AppIndicatorStatus};
+
+    if !gtk::IconTheme::default()?.has_icon(THEME_ICON) {
+        return None;
+    }
+    let notify = |tx: &Sender<Ui>, wake: &EventLoopProxy<()>, msg: Ui| {
+        let _ = tx.send(msg);
+        let _ = wake.send_event(());
+    };
+
+    let mut menu = gtk::Menu::new();
+    let show = gtk::MenuItem::with_label(tr().tray_show_hide);
+    let auto = gtk::CheckMenuItem::with_label(tr().tray_autostart);
+    auto.set_active(autostart::is_enabled());
+    let quit = gtk::MenuItem::with_label(tr().tray_quit);
+    let (tx, wake) = (ui_tx.clone(), proxy.clone());
+    show.connect_activate(move |_| notify(&tx, &wake, Ui::Toggle));
+    let (tx, wake) = (ui_tx.clone(), proxy.clone());
+    auto.connect_activate(move |_| notify(&tx, &wake, Ui::Autostart));
+    let (tx, wake) = (ui_tx.clone(), proxy.clone());
+    quit.connect_activate(move |_| notify(&tx, &wake, Ui::Quit));
+    menu.append(&show);
+    menu.append(&auto);
+    menu.append(&quit);
+    menu.show_all();
+
+    let mut indicator = AppIndicator::new("RSolar", "");
+    indicator.set_title("RSolar");
+    indicator.set_icon_full(THEME_ICON, "RSolar");
+    indicator.set_status(AppIndicatorStatus::Active);
+    indicator.set_menu(&mut menu);
+    Some(Box::new((indicator, menu)))
+}
+
+#[cfg(target_os = "linux")]
+fn build_linux_tray(
+    ui_tx: &Sender<Ui>,
+    proxy: &EventLoopProxy<()>,
+) -> Result<Box<dyn std::any::Any>, Box<dyn std::error::Error>> {
+    match build_theme_tray(ui_tx, proxy) {
+        Some(tray) => Ok(tray),
+        None => Ok(Box::new(build_tray(ui_tx, proxy)?)),
+    }
+}
+
+/// The tray needs a GTK main loop on the thread that owns the icon, which
 /// `winit` does not provide, so the tray gets a thread of its own.
 #[cfg(target_os = "linux")]
 fn spawn_gtk_tray(ui_tx: Sender<Ui>, proxy: EventLoopProxy<()>) -> Result<(), String> {
@@ -149,7 +212,7 @@ fn spawn_gtk_tray(ui_tx: Sender<Ui>, proxy: EventLoopProxy<()>) -> Result<(), St
         .spawn(move || {
             let tray = gtk::init()
                 .map_err(|e| e.to_string())
-                .and_then(|()| build_tray(&ui_tx, &proxy).map_err(|e| e.to_string()));
+                .and_then(|()| build_linux_tray(&ui_tx, &proxy).map_err(|e| e.to_string()));
             match tray {
                 Ok(_tray) => {
                     let _ = ready_tx.send(Ok(()));

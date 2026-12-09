@@ -19,6 +19,7 @@ winit = "0.30"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
+libappindicator = "0.9"
 
 [lints]
 workspace = true
@@ -42,6 +43,7 @@ assets = [
   ["target/release/rsolar", "usr/bin/", "755"],
   ["../../packaging/linux/99-rsolar.rules", "usr/lib/udev/rules.d/", "644"],
   ["../../packaging/linux/rsolar.desktop", "usr/share/applications/", "644"],
+  ["assets/icon-64.png", "usr/share/icons/hicolor/64x64/apps/rsolar.png", "644"],
   ["assets/icon-256.png", "usr/share/icons/hicolor/256x256/apps/rsolar.png", "644"],
   ["../../README.md", "usr/share/doc/rsolar/README.md", "644"],
   ["../../THIRD-PARTY-NOTICES.txt", "usr/share/doc/rsolar/THIRD-PARTY-NOTICES.txt", "644"],
@@ -54,6 +56,7 @@ assets = [
   { source = "target/release/rsolar", dest = "/usr/bin/rsolar", mode = "755" },
   { source = "../../packaging/linux/99-rsolar.rules", dest = "/usr/lib/udev/rules.d/99-rsolar.rules", mode = "644" },
   { source = "../../packaging/linux/rsolar.desktop", dest = "/usr/share/applications/rsolar.desktop", mode = "644" },
+  { source = "assets/icon-64.png", dest = "/usr/share/icons/hicolor/64x64/apps/rsolar.png", mode = "644" },
   { source = "assets/icon-256.png", dest = "/usr/share/icons/hicolor/256x256/apps/rsolar.png", mode = "644" },
   { source = "../../LICENSE", dest = "/usr/share/licenses/rsolar/LICENSE", mode = "644", doc = true },
   { source = "../../README.md", dest = "/usr/share/doc/rsolar/README.md", mode = "644", doc = true },
