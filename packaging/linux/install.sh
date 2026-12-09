@@ -8,6 +8,7 @@ if [ "$(id -u)" = 0 ]; then prefix=${PREFIX:-/usr/local}; else prefix=${PREFIX:-
 
 install -Dm755 "$here/rsolar" "$prefix/bin/rsolar"
 install -Dm644 "$here/icon-256.png" "$prefix/share/icons/hicolor/256x256/apps/rsolar.png"
+install -Dm644 "$here/icon-64.png" "$prefix/share/icons/hicolor/64x64/apps/rsolar.png"
 install -Dm644 "$here/rsolar.desktop" "$prefix/share/applications/rsolar.desktop"
 sed -i "s|^Exec=.*|Exec=$prefix/bin/rsolar|" "$prefix/share/applications/rsolar.desktop"
 echo "Installed to $prefix"
