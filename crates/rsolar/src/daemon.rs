@@ -105,7 +105,7 @@ fn build_tray(
     let (show_id, auto_id, quit_id) = (show.id().clone(), auto.id().clone(), quit.id().clone());
 
     let (tx, wake) = (ui_tx.clone(), proxy.clone());
-    MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
         let msg = if e.id == show_id {
             Ui::Toggle
         } else if e.id == auto_id {
@@ -117,7 +117,7 @@ fn build_tray(
         };
         let _ = tx.send(msg);
         let _ = wake.send_event(());
-    }));
+    })));
     let (tx, wake) = (ui_tx.clone(), proxy.clone());
     TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
         if let TrayIconEvent::Click {

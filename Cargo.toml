@@ -6,7 +6,7 @@ members = ["crates/rsolar-hidpp", "crates/rsolar-core", "crates/rsolar"]
 version = "1.2.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
-rust-version = "1.89"
+rust-version = "1.92"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
