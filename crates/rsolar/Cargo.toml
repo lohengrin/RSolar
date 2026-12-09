@@ -13,6 +13,7 @@ dirs = "7.0.0"
 eframe = { version = "0.38.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "x11"] }
 rsolar-core = { path = "../rsolar-core" }
 rsolar-hidpp = { path = "../rsolar-hidpp" }
+rsolar-workarea = { path = "../rsolar-workarea" }
 sys-locale = "0.3.2"
 tray-icon = "0.28.0"
 winit = "0.30"

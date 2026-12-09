@@ -70,6 +70,8 @@ struct UiApp {
     tab: Tab,
     about_open: bool,
     positioned: bool,
+    /// Corner position already requested while the window is still hidden.
+    target: Option<Pos2>,
     frames: u32,
 }
 
@@ -92,6 +94,9 @@ fn load_samples() -> Vec<Sample> {
     })
 }
 
+/// Initial coordinate keeping the window off every monitor until it is placed.
+const OFFSCREEN: f32 = -10_000.0;
+
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -103,8 +108,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             .with_always_on_top()
             .with_icon(crate::icon::window_icon())
             .with_taskbar(false)
-            // Shown in the screen corner once the monitor size is known (first frames).
-            .with_visible(false),
+            // Created far off-screen so the first frame is painted before it is moved into
+            // the screen corner once the monitor size is known (first frames).
+            .with_position(Pos2::new(OFFSCREEN, OFFSCREEN)),
         ..Default::default()
     };
     eframe::run_native(
@@ -135,6 +141,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 tab: Tab::Battery,
                 about_open: false,
                 positioned: false,
+                target: None,
                 frames: 0,
             }))
         }),
@@ -168,15 +175,40 @@ impl eframe::App for UiApp {
         }
         if !self.positioned {
             self.frames += 1;
-            let monitor = ctx.input(|i| i.viewport().monitor_size);
-            if let Some(m) = monitor {
-                // Bottom-right corner, above the taskbar.
-                let pos = Pos2::new(m.x - WINDOW_SIZE.x - 16.0, m.y - WINDOW_SIZE.y - 72.0);
-                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
-            }
-            // Fall back to the default position if the monitor size never shows up.
-            if monitor.is_some() || self.frames >= 5 {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            // The window starts off-screen (already painted); take focus once it has been moved
+            // into the corner, so it never shows at a wrong position or unpainted.
+            let ready = if let Some(target) = self.target {
+                let moved = ctx.input(|i| {
+                    i.viewport()
+                        .outer_rect
+                        .is_some_and(|r| (r.min - target).abs().max_elem() < 2.0)
+                });
+                moved || self.frames >= 10
+            } else {
+                if let Some(m) = ctx.input(|i| i.viewport().monitor_size) {
+                    let ppp = ctx
+                        .input(|i| i.viewport().native_pixels_per_point)
+                        .unwrap_or_else(|| ctx.pixels_per_point());
+                    // Bottom-right corner of the work area (above the taskbar).
+                    let (right, bottom) = rsolar_workarea::primary_work_area().map_or_else(
+                        || (m.x, m.y - 72.0),
+                        |r| (r.right as f32 / ppp, r.bottom as f32 / ppp),
+                    );
+                    let pos =
+                        Pos2::new(right - WINDOW_SIZE.x - 16.0, bottom - WINDOW_SIZE.y - 16.0);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
+                    self.target = Some(pos);
+                }
+                // Fall back to a fixed position if the monitor size never shows up.
+                let give_up = self.target.is_none() && self.frames >= 5;
+                if give_up {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(Pos2::new(
+                        100.0, 100.0,
+                    )));
+                }
+                give_up
+            };
+            if ready {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                 self.positioned = true;
             } else {

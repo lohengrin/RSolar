@@ -1,0 +1,14 @@
+[package]
+name = "rsolar-workarea"
+description = "Work area (screen minus taskbar) of the primary monitor, in physical pixels"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi"] }
+
+# Unlike the other crates this one needs `unsafe` for the Win32 call.
+[lints.clippy]
+all = { level = "warn", priority = -1 }
