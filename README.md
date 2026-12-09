@@ -67,7 +67,7 @@ idle and then ignores requests, but its key notifications still reach the receiv
 
 ## Build
 
-Requires Rust 1.89+.
+Requires Rust 1.92+.
 
 ```bash
 cargo build --release
