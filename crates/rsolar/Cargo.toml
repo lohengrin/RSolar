@@ -10,7 +10,7 @@ rust-version.workspace = true
 auto-launch = "0.6.0"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 dirs = "7.0.0"
-eframe = "0.38.0"
+eframe = { version = "0.38.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "x11"] }
 rsolar-core = { path = "../rsolar-core" }
 rsolar-hidpp = { path = "../rsolar-hidpp" }
 sys-locale = "0.3.2"
