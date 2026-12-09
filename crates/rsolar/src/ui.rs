@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Local, TimeZone, Timelike};
 
 use eframe::egui::{
-    self, Align2, Color32, FontId, Pos2, Rect, RichText, Rounding, Sense, Shape, Stroke, Vec2,
+    self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke,
+    StrokeKind, Vec2,
 };
 use rsolar_core::history::{now_secs, read_samples, Sample};
 use rsolar_core::{gauge_position, BatteryStatus, GAUGE_TICKS};
@@ -143,7 +144,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 impl eframe::App for UiApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while let Ok(m) = self.rx.try_recv() {
             match m {
                 Msg::Reading {
@@ -187,14 +188,18 @@ impl eframe::App for UiApp {
             self.last_load = Instant::now();
         }
         ctx.request_repaint_after(HISTORY_RELOAD);
+    }
+
+    fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = root.ctx().clone();
 
         // Glide the needle to the new reading instead of jumping.
         let target = self.lux.map_or(0.0, gauge_position);
-        let needle = ctx.animate_value_with_time(egui::Id::new("needle"), target, 0.6);
+        let needle = ctx.animate_value_with_time(egui::Id::unique("needle"), target, 0.6);
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(BG).inner_margin(MARGIN))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::new().fill(BG).inner_margin(MARGIN))
+            .show(root, |ui| {
                 let opacity = if self.connected { 1.0 } else { STALE_OPACITY };
                 ui.scope(|ui| {
                     ui.multiply_opacity(opacity);
@@ -219,7 +224,7 @@ impl eframe::App for UiApp {
                 }
             });
 
-        if self.about_open && about_box(ctx) {
+        if self.about_open && about_box(&ctx) {
             self.about_open = false;
         }
     }
@@ -321,7 +326,7 @@ fn gauge(ui: &mut egui::Ui, lux: Option<u16>, needle: f32) {
 
     // Digital readout.
     let ro = Rect::from_center_size(c + Vec2::new(0.0, r * 0.62), Vec2::new(80.0, 34.0));
-    p.rect_filled(ro, Rounding::same(6.0), Color32::from_rgb(14, 15, 18));
+    p.rect_filled(ro, CornerRadius::same(6), Color32::from_rgb(14, 15, 18));
     p.text(
         ro.center(),
         Align2::CENTER_CENTER,
@@ -365,7 +370,7 @@ fn about_button(ui: &mut egui::Ui) -> bool {
     let corner = ui.max_rect().right_top();
     let rect = Rect::from_min_size(corner + Vec2::new(-24.0, 0.0), Vec2::splat(24.0));
     let response = ui
-        .interact(rect, egui::Id::new("about_button"), Sense::click())
+        .interact(rect, egui::Id::unique("about_button"), Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(tr().about);
     let color = if response.hovered() { ACCENT } else { MUTED };
@@ -390,7 +395,7 @@ fn link(text: &str) -> RichText {
 /// Version, credits and project link. Returns true when it should close.
 fn about_box(ctx: &egui::Context) -> bool {
     let mut close = false;
-    let modal = egui::Modal::new(egui::Id::new("about")).show(ctx, |ui| {
+    let modal = egui::Modal::new(egui::Id::unique("about")).show(ctx, |ui| {
         ui.set_width(240.0);
         ui.vertical_centered(|ui| {
             ui.label(RichText::new("RSolar").size(22.0).color(ACCENT));
@@ -418,26 +423,27 @@ fn battery(ui: &mut egui::Ui, charge: Option<u8>) {
     let (rect, _) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), PANEL_H), Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, Rounding::same(12.0), PANEL);
+    p.rect_filled(rect, CornerRadius::same(12), PANEL);
 
     let body = Rect::from_center_size(rect.center() - Vec2::new(8.0, 14.0), Vec2::new(200.0, 70.0));
     p.rect_stroke(
         body,
-        Rounding::same(8.0),
+        CornerRadius::same(8),
         Stroke::new(2.0_f32, Color32::from_gray(150)),
+        StrokeKind::Middle,
     );
     p.rect_filled(
         Rect::from_center_size(
             Pos2::new(body.right() + 7.0, body.center().y),
             Vec2::new(8.0, 28.0),
         ),
-        Rounding::same(2.0),
+        CornerRadius::same(2),
         Color32::from_gray(150),
     );
     let pct = f32::from(charge.unwrap_or(0)) / 100.0;
     let inner = body.shrink(5.0);
     let fill = Rect::from_min_size(inner.min, Vec2::new(inner.width() * pct, inner.height()));
-    p.rect_filled(fill, Rounding::same(5.0), ramp(pct.max(0.05)));
+    p.rect_filled(fill, CornerRadius::same(5), ramp(pct.max(0.05)));
     p.text(
         body.center(),
         Align2::CENTER_CENTER,
@@ -494,7 +500,7 @@ fn history_chart(ui: &mut egui::Ui, samples: &[Sample]) {
     let (rect, _) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), PANEL_H), Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, Rounding::same(12.0), PANEL);
+    p.rect_filled(rect, CornerRadius::same(12), PANEL);
 
     if samples.len() < 2 {
         p.text(
@@ -579,8 +585,9 @@ fn history_chart(ui: &mut egui::Ui, samples: &[Sample]) {
     // Axis frame and titles.
     p.rect_stroke(
         plot,
-        Rounding::ZERO,
+        CornerRadius::ZERO,
         Stroke::new(1.0_f32, Color32::from_white_alpha(40)),
+        StrokeKind::Middle,
     );
     p.text(
         Pos2::new(plot.left(), rect.top() + 14.0),
@@ -633,7 +640,7 @@ fn tabs(ui: &mut egui::Ui, tab: &mut Tab) {
             }))
             .min_size(Vec2::new(w, h))
             .fill(if selected { ACCENT } else { PANEL })
-            .rounding(Rounding::same(10.0));
+            .corner_radius(CornerRadius::same(10));
             if ui.add(button).clicked() {
                 *tab = t;
             }
